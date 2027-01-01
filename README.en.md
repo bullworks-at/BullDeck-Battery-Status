@@ -2,7 +2,7 @@
 
 *[Deutsche Version](README.md)*
 
-A plugin in **Stream Deck plugin format** for [BullDeck](https://github.com/bullworks-at/bulldeck). It shows the **battery level of your devices** on keys: Bluetooth mouse, keyboard, headphones, controllers and your laptop battery.
+A plugin in **Stream Deck plugin format** for [BullDeck](https://github.com/bullworks-at/bulldeck). It shows the **battery level of your devices** on keys: Bluetooth mouse, keyboard, headphones, controllers, your laptop battery and – in BullDeck – the connected BullDeck tablets.
 
 **Windows only** (10/11).
 
@@ -11,7 +11,7 @@ A plugin in **Stream Deck plugin format** for [BullDeck](https://github.com/bull
 | Key | Shows |
 |---|---|
 | **Device battery** | name, level in % and a bar. **Green** from 50 %, **orange** from 20 %, **red** below, **grey** when the device is not connected. Pressing refreshes immediately. |
-| **Add all devices** | shows how many devices are connected. Pressing adds a key for every connected device that has none yet – in the order of the **free** keys after this one. Occupied keys are never overwritten. BullDeck only. |
+| **All devices** | shows how many devices are connected and **automatically** adds a key for every device that reports a battery level – including ones that show up later. Keys go into the **free** keys after this one, in order; occupied keys are never overwritten. A deleted device key does not come back by itself; pressing re-adds all missing ones. BullDeck only. |
 
 ## Which devices appear
 

@@ -22,7 +22,7 @@ public static class BatteryStatusPlugin
         public string Action = DeviceUuid;
         public JsonObject Settings = new();
         public string Title = "", TitleColor = "#FFFFFF", Image = "";
-        public string? Message; public long MessageUntil;
+        public string? Message; public long MessageUntil, WaitUntil;
     }
 
     static readonly Dictionary<string, Ctx> Contexts = new();
@@ -30,6 +30,9 @@ public static class BatteryStatusPlugin
     static ClientWebSocket? _ws;
     static readonly SemaphoreSlim SendLock = new(1, 1);
     static List<Device> _devices = [];
+    /// <summary>Verbundene BullDeck-Tablets (kommen von BullDeck über „bulldeck.tablets“, nicht von Windows).</summary>
+    static List<Device> _tablets = [];
+    static bool _tabletsAsked;
     static Timer? _tick;
 
     public static int Main(string[] args)
@@ -59,7 +62,7 @@ public static class BatteryStatusPlugin
 
         Refresh();
         // Akkustände ändern sich langsam: alle 20 s abfragen
-        _tick = new Timer(_ => { Refresh(); UpdateAll(); }, null, 20000, 20000);
+        _tick = new Timer(_ => { Refresh(); UpdateAll(); AutoCreateAll(); }, null, 20000, 20000);
 
         var buf = new byte[1 << 16];
         while (_ws.State == WebSocketState.Open)
@@ -82,7 +85,7 @@ public static class BatteryStatusPlugin
     static void Refresh()
     {
         var list = Devices.All(includeDisconnected: true);
-        lock (Lock) _devices = list;
+        lock (Lock) _devices = _tablets.Concat(list).ToList();
     }
 
     static void Send(JsonObject m)
@@ -104,11 +107,16 @@ public static class BatteryStatusPlugin
             case "willAppear":
                 var act = (string?)m["action"];
                 if (act is not (DeviceUuid or AllUuid)) return;
-                lock (Lock) Contexts[ctx!] = new Ctx { Action = act, Settings = (JsonObject?)settings?.DeepClone() ?? new JsonObject() };
+                bool ask;
+                lock (Lock) { Contexts[ctx!] = new Ctx { Action = act, Settings = (JsonObject?)settings?.DeepClone() ?? new JsonObject() }; ask = !_tabletsAsked; _tabletsAsked = true; }
+                // Tablet-Akkus bei BullDeck abonnieren (OpenDeck/Stream Deck antworten nicht – dann eben ohne Tablets)
+                if (ask) Send(new JsonObject { ["event"] = "bulldeck.tablets", ["context"] = ctx, ["payload"] = new JsonObject { ["action"] = "status" } });
                 UpdateKey(ctx!);
+                // Kurz warten, bis die übrigen Tasten der Seite da sind (sonst würden vorhandene doppelt angelegt)
+                if (act == AllUuid) { var ac = ctx!; Task.Delay(1500).ContinueWith(_ => AutoCreate(ac)); }
                 break;
             case "willDisappear":
-                lock (Lock) Contexts.Remove(ctx!);
+                lock (Lock) { Contexts.Remove(ctx!); if (Contexts.Count == 0) _tabletsAsked = false; }
                 break;
             case "didReceiveSettings":
                 lock (Lock) if (Contexts.TryGetValue(ctx!, out var c)) c.Settings = (JsonObject?)settings?.DeepClone() ?? new JsonObject();
@@ -125,8 +133,21 @@ public static class BatteryStatusPlugin
             case "keyDown":
                 KeyDown(ctx!);
                 break;
+            case "bulldeck.tablets":
+                var tabs = new List<Device>();
+                foreach (var t in (m["payload"]?["tablets"] as JsonArray)?.OfType<JsonObject>() ?? [])
+                {
+                    var tn = (string?)t["name"];
+                    if (string.IsNullOrWhiteSpace(tn)) continue;
+                    tabs.Add(new Device(tn.Trim(), (int?)t["level"] ?? -1, true, (bool?)t["charging"] ?? false, "tablet"));
+                }
+                lock (Lock) { _tablets = tabs; _devices = tabs.Concat(_devices.Where(d => d.Kind != "tablet")).ToList(); }
+                UpdateAll();
+                AutoCreateAll();
+                break;
             case "bulldeck.createKeys":
                 var created = (int?)m["payload"]?["created"] ?? 0; var skipped = (int?)m["payload"]?["skipped"] ?? 0;
+                lock (Lock) if (Contexts.TryGetValue(ctx!, out var wc)) wc.WaitUntil = 0;
                 ShowMessage(ctx!, skipped > 0 ? $"+{created}, {skipped} ohne Platz" : created > 0 ? $"+{created}" : "kein Platz");
                 break;
             case "sendToPlugin":
@@ -157,23 +178,49 @@ public static class BatteryStatusPlugin
         string act; lock (Lock) { if (!Contexts.TryGetValue(ctx, out var c)) return; act = c.Action; }
         if (act == DeviceUuid) { _ = Task.Run(() => { Refresh(); UpdateAll(); }); return; }   // Drücken fragt sofort neu ab
 
-        // „Alle Geräte“: für jedes verbundene Gerät ohne eigene Taste eine Taste anlegen
-        _ = Task.Run(() =>
+        // „Alle Geräte“ von Hand: auch Geräte, deren Taste gelöscht wurde, wieder anlegen
+        _ = Task.Run(() => { Refresh(); AutoCreate(ctx, manual: true); });
+    }
+
+    /// <summary>
+    /// Die Taste „Alle Geräte“ legt selbstständig für jedes Gerät, das einen Akkustand liefert, eine Taste an –
+    /// beim Erscheinen und bei jeder Abfrage (alle 20 s). Bereits angelegte Geräte merkt sie sich in ihren
+    /// Einstellungen („known“): Löscht man eine Taste, kommt sie nicht von selbst wieder (nur per Drücken).
+    /// </summary>
+    static void AutoCreate(string ctx, bool manual = false)
+    {
+        List<Device> list; HashSet<string> shown, known;
+        lock (Lock)
         {
-            Refresh();
-            List<Device> list; HashSet<string> shown;
-            lock (Lock)
-            {
-                list = _devices.Where(d => d.Connected).ToList();
-                shown = Contexts.Values.Where(c => c.Action == DeviceUuid).Select(c => Str(c.Settings, "name")).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-            }
-            var keys = new JsonArray();
-            foreach (var d in list.Where(d => !shown.Contains(d.Name)))
-                keys.Add(new JsonObject { ["uuid"] = DeviceUuid, ["settings"] = new JsonObject { ["name"] = d.Name } });
-            if (keys.Count == 0) { ShowMessage(ctx, list.Count == 0 ? "keine Geräte" : "schon da"); return; }
-            Log.Info($"Lege {keys.Count} Geräte-Taste(n) an");
-            Send(new JsonObject { ["event"] = "bulldeck.createKeys", ["context"] = ctx, ["payload"] = new JsonObject { ["keys"] = keys } });
-        });
+            if (!Contexts.TryGetValue(ctx, out var c) || c.Action != AllUuid) return;
+            if (Environment.TickCount64 < c.WaitUntil) return;   // letzte Anlage noch unterwegs
+            list = _devices.Where(d => d.Connected && d.Percent >= 0).ToList();
+            shown = Contexts.Values.Where(x => x.Action == DeviceUuid).Select(x => Str(x.Settings, "name")).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+            known = (c.Settings["known"] as JsonArray)?.Select(n => (string?)n ?? "").ToHashSet(StringComparer.CurrentCultureIgnoreCase)
+                    ?? new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        }
+        var todo = list.Where(d => !shown.Contains(d.Name) && (manual || !known.Contains(d.Name))).ToList();
+        if (todo.Count == 0) { if (manual) ShowMessage(ctx, list.Count == 0 ? "keine Geräte" : "schon da"); return; }
+        var keys = new JsonArray();
+        foreach (var d in todo) keys.Add(new JsonObject { ["uuid"] = DeviceUuid, ["settings"] = new JsonObject { ["name"] = d.Name } });
+        JsonObject settings;
+        lock (Lock)
+        {
+            if (!Contexts.TryGetValue(ctx, out var c)) return;
+            foreach (var d in todo) known.Add(d.Name);
+            c.Settings["known"] = new JsonArray(known.OrderBy(n => n).Select(n => (JsonNode)n).ToArray());
+            c.WaitUntil = Environment.TickCount64 + 5000;
+            settings = (JsonObject)c.Settings.DeepClone();
+        }
+        Log.Info($"Lege {keys.Count} Geräte-Taste(n) an: {string.Join(", ", todo.Select(d => d.Name))}");
+        Send(new JsonObject { ["event"] = "setSettings", ["context"] = ctx, ["payload"] = settings });
+        Send(new JsonObject { ["event"] = "bulldeck.createKeys", ["context"] = ctx, ["payload"] = new JsonObject { ["keys"] = keys } });
+    }
+
+    static void AutoCreateAll()
+    {
+        List<string> all; lock (Lock) all = Contexts.Where(kv => kv.Value.Action == AllUuid).Select(kv => kv.Key).ToList();
+        foreach (var c in all) AutoCreate(c);
     }
 
     static void ShowMessage(string ctx, string text)

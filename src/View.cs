@@ -21,6 +21,7 @@ public static class View
         if (name.Length == 0) return new KeyView(null, label, "einrichten", "Gerät wählen");
         if (d == null) return new KeyView(null, label, "–", "nicht gefunden");
         if (!d.Connected) return new KeyView(Grey, label, "–", "getrennt");
+        if (d.Percent < 0) return new KeyView(Grey, label, "?", "unbekannt");
         return new KeyView(ColorFor(d.Percent), label, $"{d.Percent} %", d.Charging ? "lädt" : "", d.Percent / 100.0);
     }
 

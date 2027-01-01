@@ -2,7 +2,7 @@
 
 *[English version](README.en.md)*
 
-Ein Plugin im **Stream-Deck-Plugin-Format** für [BullDeck](https://github.com/bullworks-at/bulldeck). Es zeigt den **Akkustand deiner Geräte** auf Tasten: Bluetooth-Maus, -Tastatur, -Kopfhörer, Controller und den Akku deines Laptops.
+Ein Plugin im **Stream-Deck-Plugin-Format** für [BullDeck](https://github.com/bullworks-at/bulldeck). Es zeigt den **Akkustand deiner Geräte** auf Tasten: Bluetooth-Maus, -Tastatur, -Kopfhörer, Controller, den Akku deines Laptops und – in BullDeck – die verbundenen BullDeck-Tablets.
 
 **Läuft nur unter Windows** (10/11).
 
@@ -11,7 +11,7 @@ Ein Plugin im **Stream-Deck-Plugin-Format** für [BullDeck](https://github.com/b
 | Taste | Anzeige |
 |---|---|
 | **Akku eines Geräts** | Name, Ladestand in % und Balken. **Grün** ab 50 %, **orange** ab 20 %, **rot** darunter, **grau** wenn das Gerät gerade nicht verbunden ist. Drücken fragt sofort neu ab. |
-| **Alle Geräte anlegen** | zeigt, wie viele Geräte verbunden sind. Drücken legt für jedes verbundene Gerät ohne eigene Taste eine Taste an – in der Reihenfolge der **freien** Tasten nach dieser. Belegte Tasten werden nie überschrieben. Nur in BullDeck. |
+| **Alle Geräte** | zeigt, wie viele Geräte verbunden sind, und legt **selbstständig** für jedes Gerät mit Akkustand eine Taste an – auch für später hinzukommende. Die Tasten kommen in der Reihenfolge der **freien** Tasten nach dieser; belegte werden nie überschrieben. Eine gelöschte Geräte-Taste kommt nicht von selbst wieder; Drücken legt alle fehlenden neu an. Nur in BullDeck. |
 
 ## Welche Geräte erscheinen
 
