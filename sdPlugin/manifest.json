@@ -1,6 +1,6 @@
 {
   "Name": "Battery Status",
-  "Version": "1.0.0.0",
+  "Version": "1.0.1.0",
   "Author": "bullworks-at",
   "URL": "https://github.com/bullworks-at/BullDeck-Battery-Status",
   "Description": "Akkustand von Bluetooth-Geräten und vom Laptop-Akku: grün ab 50 %, orange ab 20 %, rot darunter, grau wenn getrennt. Die Taste „Alle Geräte“ legt in BullDeck selbstständig für jedes Gerät mit Akkustand eine Taste an. Nur für Windows.",
