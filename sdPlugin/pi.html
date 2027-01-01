@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 14px 22px; background: transparent; color: #1D2025; font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  .f { margin-bottom: 12px; }
+  label.l { display: block; margin-bottom: 5px; color: #1D2025; font-weight: 600; font-size: 14px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #CDD1D7; border-radius: 6px; background: #fff; color: #1D2025; font: inherit; }
+  button { padding: 6px 14px; border: 1px solid #CDD1D7; border-radius: 6px; background: #fff; color: #1D2025; font: inherit; cursor: pointer; }
+  .help { color: #5C6470; font-size: 14px; margin-top: 4px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > select { flex: 1; }
+</style>
+</head>
+<body>
+
+<div id="devBox">
+  <div class="f">
+    <label class="l" for="dev">Gerät</label>
+    <div class="row"><select id="dev"><option value="">Wird geladen …</option></select><button id="reload">Neu laden</button></div>
+    <div class="help">Grün ab 50 %, orange ab 20 %, rot darunter, grau wenn das Gerät gerade nicht verbunden ist. Drücken fragt sofort neu ab.</div>
+  </div>
+</div>
+
+<div id="allBox" hidden>
+  <div class="help">Drücken legt für jedes verbundene Gerät, das noch keine Taste hat, eine Taste an – in der Reihenfolge der freien Tasten nach dieser. Belegte Tasten werden nie überschrieben. Funktioniert nur in BullDeck.</div>
+</div>
+
+<div class="help" style="margin-top:12px">Windows kennt den Akkustand vieler Bluetooth-Geräte und den Laptop-Akku. Geräte mit eigenem Funk-Stick melden ihn oft nur an die Software des Herstellers – die fehlen dann in der Liste.</div>
+
+<script>
+let ws, ctx, action, settings = {}, items = [];
+const $ = id => document.getElementById(id);
+const save = () => ws?.readyState === 1 && ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+const toPlugin = p => ws?.readyState === 1 && ws.send(JSON.stringify({ event: "sendToPlugin", context: ctx, action, payload: p }));
+
+function render() {
+  const s = $("dev"); s.innerHTML = "";
+  const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; s.appendChild(o); return o; };
+  add("", "– Gerät wählen –");
+  const names = new Set();
+  for (const i of items) { names.add(i.name); add(i.name, `${i.name} – ${i.connected ? i.percent + " %" : "getrennt"}`); }
+  if (settings.name && !names.has(settings.name)) add(settings.name, settings.name + " – nicht gefunden");
+  s.value = settings.name || "";
+}
+
+$("dev").onchange = e => { settings.name = e.target.value; save(); };
+$("reload").onclick = () => toPlugin({ cmd: "list" });
+
+// Wird von Stream Deck / OpenDeck / BullDeck aufgerufen
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+  ctx = uuid;
+  const ai = JSON.parse(actionInfo);
+  action = ai.action;
+  settings = ai.payload.settings || {};
+  const all = action.endsWith(".all");
+  $("devBox").hidden = all; $("allBox").hidden = !all;
+  render();
+  ws = new WebSocket("ws://127.0.0.1:" + port);
+  ws.onopen = () => { ws.send(JSON.stringify({ event: registerEvent, uuid })); if (!all) toPlugin({ cmd: "list" }); };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.event === "didReceiveSettings") { settings = m.payload.settings || {}; render(); return; }
+    if (m.event === "sendToPropertyInspector" && m.payload?.type === "list") { items = m.payload.items || []; render(); }
+  };
+}
+</script>
+</body>
+</html>

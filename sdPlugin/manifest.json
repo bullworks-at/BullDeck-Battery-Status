@@ -1,0 +1,23 @@
+{
+  "Name": "Battery Status",
+  "Version": "1.0.0.0",
+  "Author": "bullworks-at",
+  "URL": "https://github.com/bullworks-at/BullDeck-Battery-Status",
+  "Description": "Akkustand von Bluetooth-Geräten und vom Laptop-Akku: grün ab 50 %, orange ab 20 %, rot darunter, grau wenn getrennt. Die Taste „Alle Geräte“ legt in BullDeck für jedes verbundene Gerät eine Taste an. Nur für Windows.",
+  "Icon": "imgs/plugin",
+  "Category": "Battery Status",
+  "CategoryIcon": "imgs/plugin",
+  "CodePath": "BatteryStatus.exe",
+  "PropertyInspectorPath": "pi.html",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.4" },
+  "OS": [ { "Platform": "windows", "MinimumVersion": "10" } ],
+  "Actions": [
+    { "UUID": "com.github.bullworks-at.batterystatus.device", "Name": "Akku eines Geräts", "Icon": "imgs/device",
+      "Tooltip": "Akkustand eines Geräts – Drücken fragt sofort neu ab", "Controllers": [ "Keypad" ],
+      "States": [ { "Image": "imgs/key-device", "ShowTitle": false } ] },
+    { "UUID": "com.github.bullworks-at.batterystatus.all", "Name": "Alle Geräte anlegen", "Icon": "imgs/all",
+      "Tooltip": "Drücken legt für jedes verbundene Gerät eine Taste an – in freie Tasten nach dieser (nur BullDeck)", "Controllers": [ "Keypad" ],
+      "States": [ { "Image": "imgs/key-all", "ShowTitle": false } ] }
+  ]
+}
